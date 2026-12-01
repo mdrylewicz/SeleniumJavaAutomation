@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>io.github.mdrylewicz</groupId>
+  <artifactId>selenium-java-automation</artifactId>
+  <version>1.0.0</version>
+  <packaging>jar</packaging>
+  <name>Selenium Java Automation</name>
+  <description>UI and API test automation with Selenium WebDriver, REST Assured, JUnit and Maven: Page Object Model, Excel data-driven tests, Allure reporting, gated CI.</description>
+
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+    <selenium.version>4.54.0</selenium.version>
+    <rest-assured.version>6.3.0</rest-assured.version>
+    <junit.version>6.1.3</junit.version>
+    <allure.version>3.1.1</allure.version>
+    <aspectj.version>1.9.27</aspectj.version>
+    <poi.version>5.5.1</poi.version>
+    <gson.version>2.13.2</gson.version>
+    <log4j.version>2.25.2</log4j.version>
+
+    <!-- Browser runs: Chrome and Firefox by default; Edge is added by the "ci" profile.
+         Skip one with e.g. -Dskip.firefox (runs Chrome only). -->
+    <skip.chrome>false</skip.chrome>
+    <skip.firefox>false</skip.firefox>
+    <skip.edge>true</skip.edge>
+    <headed>false</headed>
+    <!-- Selenium Grid to run the browsers on, e.g. -Dgrid.url=http://localhost:4444 (see
+         docker-compose.yml). Empty: start local browsers. -->
+    <grid.url></grid.url>
+    <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.junit</groupId>
+        <artifactId>junit-bom</artifactId>
+        <version>${junit.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <!-- One Log4j version for POI's log4j-api and the implementation below. -->
+        <groupId>org.apache.logging.log4j</groupId>
+        <artifactId>log4j-bom</artifactId>
+        <version>${log4j.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-bom</artifactId>
+        <version>${allure.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.seleniumhq.selenium</groupId>
+      <artifactId>selenium-java</artifactId>
+      <version>${selenium.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>rest-assured</artifactId>
+      <version>${rest-assured.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.qameta.allure</groupId>
+      <artifactId>allure-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <!-- Attaches every REST Assured request and response to the Allure report. -->
+      <groupId>io.qameta.allure</groupId>
+      <artifactId>allure-rest-assured</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.poi</groupId>
+      <artifactId>poi-ooxml</artifactId>
+      <version>${poi.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <!-- POI logs through Log4j 2, and the HTTP clients through SLF4J; without an implementation
+           both print a warning on every run. -->
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-slf4j2-impl</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+      <version>${gson.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+        <configuration>
+          <compilerArgs>
+            <!-- Keep parameter names, so @Step("Log in as {username}") can use them. -->
+            <arg>-parameters</arg>
+            <!-- Warnings are errors: the compiler is part of the quality gate. -->
+            <arg>-Xlint:all,-processing,-options</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <java>
+            <googleJavaFormat>
+              <version>2.0.0</version>
+            </googleJavaFormat>
+            <removeUnusedImports/>
+          </java>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.4</version>
+        <configuration>
+          <!-- AspectJ turns Allure's @Step annotations into report steps. -->
+          <argLine>-javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"</argLine>
+          <systemPropertyVariables>
+            <allure.results.directory>${allure.results.directory}</allure.results.directory>
+            <headed>${headed}</headed>
+            <grid.url>${grid.url}</grid.url>
+          </systemPropertyVariables>
+          <!-- A run of one browser can have no tests (e.g. API tests only); that's not an error. -->
+          <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+          <!-- Browser drivers print to stdout from the forked JVM; this stops surefire warning about a "corrupted channel". -->
+          <forkNode implementation="org.apache.maven.plugin.surefire.extensions.SurefireForkNodeFactory"/>
+          <!-- JUnit XML with the tests' display names ("standard user can log in", data rows by testName). -->
+          <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
+            <usePhrasedTestSuiteClassName>true</usePhrasedTestSuiteClassName>
+            <usePhrasedTestCaseClassName>true</usePhrasedTestCaseClassName>
+            <usePhrasedTestCaseMethodName>true</usePhrasedTestCaseMethodName>
+          </statelessTestsetReporter>
+        </configuration>
+        <dependencies>
+          <dependency>
+            <groupId>org.aspectj</groupId>
+            <artifactId>aspectjweaver</artifactId>
+            <version>${aspectj.version}</version>
+          </dependency>
+        </dependencies>
+        <executions>
+          <!-- One execution per browser. API tests (tag "api") don't use a browser, so they run once, in the Chrome run. -->
+          <execution>
+            <id>default-test</id>
+            <configuration>
+              <skip>${skip.chrome}</skip>
+              <reportsDirectory>${project.build.directory}/surefire-reports/chrome</reportsDirectory>
+              <systemPropertyVariables>
+                <browser>chrome</browser>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+          <execution>
+            <id>firefox</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <skip>${skip.firefox}</skip>
+              <excludedGroups>api</excludedGroups>
+              <reportsDirectory>${project.build.directory}/surefire-reports/firefox</reportsDirectory>
+              <systemPropertyVariables>
+                <browser>firefox</browser>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+          <execution>
+            <id>edge</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <skip>${skip.edge}</skip>
+              <excludedGroups>api</excludedGroups>
+              <reportsDirectory>${project.build.directory}/surefire-reports/edge</reportsDirectory>
+              <systemPropertyVariables>
+                <browser>edge</browser>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-maven</artifactId>
+        <version>3.2.0</version>
+        <!-- Builds an Allure 3 report into target/site/allure-maven-plugin. It downloads its own
+             Node.js into .allure/, so nothing besides Java is needed. -->
+        <configuration>
+          <resultsDirectory>allure-results</resultsDirectory>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <!-- Turned on automatically when the CI environment variable is set (GitHub Actions, Jenkins). -->
+      <id>ci</id>
+      <activation>
+        <property>
+          <name>env.CI</name>
+        </property>
+      </activation>
+      <properties>
+        <!-- Not everyone has Edge installed, so it runs by default only in CI. -->
+        <skip.edge>false</skip.edge>
+        <!-- Retry failed tests up to 2 times; the report marks them as flaky. -->
+        <surefire.rerunFailingTestsCount>2</surefire.rerunFailingTestsCount>
+      </properties>
+    </profile>
+  </profiles>
+</project>
