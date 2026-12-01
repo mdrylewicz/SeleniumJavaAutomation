@@ -38,6 +38,15 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # Start Edge once outside Selenium: if it can't start on this runner, this prints Edge's
+      # own error instead of msedgedriver's generic "Chrome instance exited".
+      # It never fails the job by itself; the tests still run and decide.
+      - name: Check that Edge starts
+        continue-on-error: true
+        if: ${{ matrix.browser == 'edge' }}
+        run: |
+          /opt/microsoft/msedge/msedge --version
+          timeout 60 /opt/microsoft/msedge/msedge --headless=new --dump-dom about:blank
       # Each runner runs one browser's surefire execution (API tests run with Chrome).
       - run: >-
           ./mvnw -B test
