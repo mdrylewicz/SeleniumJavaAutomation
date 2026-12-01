@@ -1,0 +1,53 @@
+# Selenium Grid with Chrome, Firefox and Edge, for running the tests in containers:
+#
+#   docker compose up -d --wait
+#   ./mvnw clean test -Dgrid.url=http://localhost:4444 -Dskip.edge=false
+#   docker compose down
+#
+# Grid console (sessions, queue): http://localhost:4444/ui
+# The Jenkins pipeline uses this file. Keep the image tags in step with selenium.version in pom.xml.
+x-node: &node
+  shm_size: 2gb # Chrome and Edge crash with Docker's default 64 MB /dev/shm
+  # Nodes keep retrying until the hub is up, so they only need it started.
+  depends_on:
+    - hub
+  environment:
+    SE_EVENT_BUS_HOST: hub
+    SE_EVENT_BUS_PUBLISH_PORT: '4442'
+    SE_EVENT_BUS_SUBSCRIBE_PORT: '4443'
+    # Several browsers per node, so test classes can run in parallel.
+    SE_NODE_MAX_SESSIONS: '4'
+    SE_NODE_OVERRIDE_MAX_SESSIONS: 'true'
+    # The Grid's address as the tests see it. Nodes put it in the WebDriver BiDi URL they hand
+    # out (webSocketUrl), so BiDi traffic goes through the hub instead of to the container's IP.
+    SE_NODE_GRID_URL: http://localhost:4444
+
+services:
+  hub:
+    image: selenium/hub:4.54.0-20261124
+    ports:
+      - '4442:4442'
+      - '4443:4443'
+      - '4444:4444'
+    environment:
+      # Requests wait in the queue up to 5 minutes for a free browser.
+      SE_SESSION_REQUEST_TIMEOUT: '300'
+    # Healthy once a node has registered and the Grid can start browsers;
+    # "docker compose up --wait" waits for this.
+    healthcheck:
+      test: ['CMD', '/opt/bin/check-grid.sh', '--host', '0.0.0.0', '--port', '4444']
+      interval: 5s
+      timeout: 10s
+      retries: 12
+
+  chrome:
+    <<: *node
+    image: selenium/node-chrome:4.54.0-20261124
+
+  firefox:
+    <<: *node
+    image: selenium/node-firefox:4.54.0-20261124
+
+  edge:
+    <<: *node
+    image: selenium/node-edge:4.54.0-20261124

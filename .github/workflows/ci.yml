@@ -1,0 +1,58 @@
+# Pull request gate: build + lint, then the smoke suite. Both must pass before merging
+# (enforced with branch protection on main; see README > Continuous integration).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # Formatting check, then compile with warnings as errors (no tests).
+      - run: ./mvnw -B spotless:check test-compile
+
+  smoke:
+    name: Smoke tests
+    needs: check
+    # GitHub's Ubuntu runners come with Chrome, Firefox and Edge installed;
+    # Selenium Manager picks up (or downloads) the matching drivers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # CI=true (set by GitHub) turns on the "ci" Maven profile: Edge too, and retries.
+      - run: ./mvnw -B test -Dgroups=smoke
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: smoke-allure-results
+          path: target/allure-results/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: smoke-surefire-reports
+          path: target/surefire-reports/
+          retention-days: 14
