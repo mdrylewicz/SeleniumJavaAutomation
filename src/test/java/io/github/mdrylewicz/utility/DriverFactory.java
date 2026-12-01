@@ -85,7 +85,16 @@ public final class DriverFactory {
   private static AbstractDriverOptions<?> options(String browser, boolean headless) {
     return switch (browser) {
       case "chrome" -> chromium(new ChromeOptions(), headless);
-      case "edge" -> chromium(new EdgeOptions(), headless);
+      case "edge" -> {
+        EdgeOptions edge = chromium(new EdgeOptions(), headless);
+        // On GitHub's Ubuntu runners Edge exits at startup ("Chrome instance exited") when it
+        // tries to set up its sandbox. Turn the sandbox off in CI only (CI is set by GitHub
+        // Actions and Jenkins).
+        if (System.getenv("CI") != null) {
+          edge.addArguments("--no-sandbox");
+        }
+        yield edge;
+      }
       case "firefox" -> {
         FirefoxOptions firefox = new FirefoxOptions();
         if (headless) {
