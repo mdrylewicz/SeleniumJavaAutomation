@@ -19,6 +19,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # The Maven wrapper downloads Maven with a single wget and no retry, so a network
+      # blip fails the job. Download it here first, retrying up to 3 times.
+      - name: Download Maven
+        run: for i in 1 2 3; do ./mvnw -B -q --version && exit 0; sleep 15; done; exit 1
       - run: ./mvnw -B spotless:check test-compile
 
   test:
@@ -38,6 +42,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # The Maven wrapper downloads Maven with a single wget and no retry, so a network
+      # blip fails the job. Download it here first, retrying up to 3 times.
+      - name: Download Maven
+        run: for i in 1 2 3; do ./mvnw -B -q --version && exit 0; sleep 15; done; exit 1
       # Start Edge once outside Selenium: if it can't start on this runner, this prints Edge's
       # own error instead of msedgedriver's generic "Chrome instance exited".
       # It never fails the job by itself; the tests still run and decide.
@@ -79,6 +87,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # The Maven wrapper downloads Maven with a single wget and no retry, so a network
+      # blip fails the job. Download it here first, retrying up to 3 times.
+      - name: Download Maven
+        run: for i in 1 2 3; do ./mvnw -B -q --version && exit 0; sleep 15; done; exit 1
       - name: Download Allure results from every browser
         uses: actions/download-artifact@v4
         with:
